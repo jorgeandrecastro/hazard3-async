@@ -1,71 +1,216 @@
 # hazard3-async
 
 [![Target](https://img.shields.io/badge/target-riscv32imac--unknown--none--elf-blue)](#quick-start)
-[![Chip](https://img.shields.io/badge/chip-RP2350%20Hazard3-green)](#what-is-hazard3-async)
-[![no_std](https://img.shields.io/badge/no__std-async-orange)](#ecosystem-at-a-glance)
-[![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-lightgrey)](#license)
+[![Chip](https://img.shields.io/badge/chip-RP2350%20Hazard3-green)](#vision--architecture)
+[![no_std](https://img.shields.io/badge/no__std-async-orange)](#ecosystem-crates)
+[![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-lightgrey)](#license--acknowledgements)
 
-> **An independent async Rust ecosystem for the RP2350's Hazard3 RISC-V cores.**
+> **An independent async embedded Rust ecosystem for the RP2350 Hazard3 RISC-V cores.**
 >
-> Built and maintained by [Jorge Andre Castro](https://github.com/jorgeandrecastro).
-> Project hub: [github.com/jorgeandrecastro/Hazard3](https://github.com/jorgeandrecastro/Hazard3).
+> Maintained by [Jorge Andre Castro](https://github.com/jorgeandrecastro). Project: [github.com/jorgeandrecastro/Hazard3](https://github.com/jorgeandrecastro/Hazard3).
 
-A big thank-you to the Rust embedded community and to everyone building, testing, documenting, and sharing open-source tools. Your work makes projects like this possible.
+A special thank-you to the Rust embedded community and to everyone who builds, tests, documents, and shares open-source tools. Your work makes independent embedded innovation possible.
 
-`hazard3-async` brings together a RISC-V-focused runtime, hardware access, networking, and optional building blocks for sensors, displays, and embedded applications. Use only the pieces your project needs.
+`hazard3-async` brings together a RISC-V-focused runtime, hardware access, networking, and optional building blocks for sensors, displays, fixed-point mathematics, watchdog supervision, and cycle measurement. Use only the components your firmware needs.
 
----
+## Table of Contents
+
+- [Start here](#start-here)
+- [Vision & Architecture](#vision--architecture)
+- [Flagship Feature: Native ESP-NOW over CYW43](#flagship-feature-native-esp-now-over-cyw43)
+- [Ecosystem Crates](#ecosystem-crates)
+  - [Core Runtime, HAL & Networking](#core-runtime-hal--networking)
+  - [Sensors, Input & Protocols](#sensors-input--protocols)
+  - [Embedded Mathematics](#embedded-mathematics)
+  - [Watchdog & Cycle Measurement](#watchdog--cycle-measurement)
+  - [Display Stack (SSD1306)](#display-stack-ssd1306)
+  - [Display Stack (ST7789V)](#display-stack-st7789v)
+  - [DMA Utility](#dma-utility)
+  - [Networking Utilities](#networking-utilities)
+  - [Tooling & Linker](#tooling--linker)
+- [Quick Start](#quick-start)
+- [Migration from Legacy `*-riscv` Packages](#migration-from-legacy--riscv-packages)
+- [Hardware Validation & Benchmarks](#hardware-validation--benchmarks)
+- [Contributing](#contributing)
+- [License & Acknowledgements](#license--acknowledgements)
 
 ## Start here
 
 | If you want to… | Start with… |
 |---|---|
-| Build firmware for the RP2350 Hazard3 core | [Quick start](#quick-start) |
-| Use async tasks, timers, and synchronization | [Core runtime](#core-runtime-and-hal) |
-| Connect a Pico 2 W to Wi-Fi or use ESP-NOW | [Networking](#networking) |
-| Read sensors or handle input | [Sensors and input](#sensors-and-input) |
-| Drive an OLED or color TFT | [Displays](#displays) |
-| Use math helpers or DMA cancellation safety | [Utilities](#utilities) |
-| Understand which packages work together | [Compatibility guidance](#compatibility-guidance) |
+| Build firmware for the RP2350 Hazard3 core | [Quick Start](#quick-start) |
+| Use async tasks, timers, and synchronization | [Core Runtime, HAL & Networking](#core-runtime-hal--networking) |
+| Connect a Pico 2 W or use ESP-NOW | [Flagship Feature](#flagship-feature-native-esp-now-over-cyw43) |
+| Read sensors or handle touch input | [Sensors, Input & Protocols](#sensors-input--protocols) |
+| Run math without a hardware FPU | [Embedded Mathematics](#embedded-mathematics) |
+| Supervise tasks or measure CPU cycles | [Watchdog & Cycle Measurement](#watchdog--cycle-measurement) |
+| Drive an OLED or color TFT | [Display Stacks](#display-stack-ssd1306) |
+| Set up Wi-Fi on a supported ESP32 target | [Networking Utilities](#networking-utilities) |
+---
 
-## What is hazard3-async?
+## Vision & Architecture
 
-`hazard3-async` is an ecosystem of independently published Rust crates targeting the **Hazard3 RISC-V cores in the RP2350**.
+`hazard3-async` is a **RISC-V-first** embedded async stack designed to give developers total agility and zero legacy bloat on Hazard3 silicon:
 
-Its design goals are:
+- **100% RISC-V only:** All Arm Cortex-M and RP2040 code, interrupt vector tables, and conditional `cfg` flags are stripped out. For Arm or RP2040 targets, use upstream [Embassy](https://github.com/embassy-rs/embassy).
 
-- **RISC-V-first:** focused on `riscv32imac-unknown-none-elf` and RP2350 Hazard3 hardware, not a universal RP2040/Arm HAL.
-- **Async and `no_std`:** designed for bare-metal firmware and async embedded applications.
-- **Modular:** use the runtime and HAL as a foundation, then add only the drivers and utilities required by your board.
-- **Familiar APIs:** several packages retain familiar Rust crate/library names through Cargo dependency aliases.
-- **Independent releases:** drivers and utilities can evolve without requiring every application to adopt every component.
+- **Source-compatible library names:** Core crates preserve standard Rust library names (`embassy_rp`, `embassy_time`, `embassy_executor`, `embassy_net`, `cyw43`, `rp_pac`) so existing async Rust code works seamlessly by aliasing `package = "hazard3-*"` in `Cargo.toml`.
 
-This is an ecosystem, not a single monolithic framework. Each crate has its own API, feature flags, version, and documentation. Check the linked crate page before choosing a dependency.
+- **Modular & fast-moving:** Independent crates for sensors, displays, protocols, fixed-point mathematics, watchdog supervision, and wireless links can evolve without forcing every application to adopt every component.
 
-## Ecosystem at a glance
+- **Async everywhere:** Drivers are built on `embedded-hal-async` and `embedded-io-async`, so they plug directly into the `hazard3-executor`.
 
 ```text
-Your firmware
-├── Application logic
-├── Sensors, input and protocols
-│   ├── BMP280 · AM2302 · GL5528 · GY-BMI160 · TTP223B
-│   ├── Hall sensor · MQTT · ESP networking helpers
-│   └── DMA cancellation guard
-├── Displays
-│   ├── SSD1306 → graphics → physics / 3D
-│   └── ST7789V → sprites / plotting
-├── Networking
-│   ├── CYW43 → PIO transport → Wi-Fi / BLE / ESP-NOW
-│   └── async network stack
-├── Async runtime
-│   └── executor · time · sync · embedded-hal adapters
-├── RP2350 Hazard3 HAL
-└── PAC · linker · board configuration
+Your application
+├── Sensors & protocols   bmp280 · am2302 · gl5528 · gy-bmi160 · hall-analog · ttp223b · mqtt-lite
+├── Displays              ssd1306 (+graphics, +physics, +3d) · st7789v (+sprite, +plot)
+├── Mathematics           embedded-maths · embedded-maths-fixed · embedded-trig-fixed
+├── Reliability & timing  hazard3-watchdog · hazard3-mcycle · dma-cancel-guard
+├── Networking            cyw43 · cyw43-pio · net-async · esp-net-easy (ESP32)
+├── Runtime               executor · time · sync · embedded-hal adapters
+├── HAL                   hazard3-rp (RP2350 Hazard3 only)
+└── PAC & linker          hazard3-rp-pac · rp2350-riscv-linker
 ```
 
-The diagram is a conceptual map, not a dependency graph: optional crates do not necessarily depend on one another.
+> **Important:** Always use the core `hazard3-*` crates **together** to avoid duplicate or incompatible copies of underlying runtime dependencies.
 
-## Quick start
+---
+
+## Flagship Feature: Native ESP-NOW over CYW43
+
+[`hazard3-cyw43`](https://crates.io/crates/hazard3-cyw43) and [`hazard3-cyw43-pio`](https://crates.io/crates/hazard3-cyw43-pio) deliver bidirectional **ESP-NOW** communication directly on the **Raspberry Pi Pico 2 W** (RP2350 Hazard3 + CYW43439 radio over RISC-V PIO transport), eliminating heavy Wi-Fi association overhead for low-latency peer-to-peer IoT links.
+
+- **Hardware-validated** with an ESP32-C3 Mini using PING/PONG action frames, sequence-number validation, timeout detection, and round-trip-time (RTT) tracking.
+
+- **1,000-exchange benchmark:** 100% delivery rate with **0 TX errors**, **0 invalid/unexpected PONGs**, **0 timeouts**, and an average RTT of **13.732 ms**.
+
+---
+
+## Ecosystem Crates
+
+### Core Runtime, HAL & Networking
+
+| Crate | Rust Library Name | Role |
+| :--- | :--- | :--- |
+| [`hazard3-rp`](https://crates.io/crates/hazard3-rp) | `embassy_rp` | RP2350 async HAL (RISC-V Hazard3 only) |
+| [`hazard3-rp-pac`](https://crates.io/crates/hazard3-rp-pac) | `rp_pac` | RP2350 Peripheral Access Crate |
+| [`hazard3-cyw43`](https://crates.io/crates/hazard3-cyw43) | `cyw43` | CYW43 Wi-Fi, BLE & native ESP-NOW driver |
+| [`hazard3-cyw43-pio`](https://crates.io/crates/hazard3-cyw43-pio) | `cyw43_pio` | RP2350 PIO transport for CYW43 |
+| [`hazard3-net-async`](https://crates.io/crates/hazard3-net-async) | `embassy_net` | Async TCP/UDP/DNS networking stack |
+| [`hazard3-net`](https://crates.io/crates/hazard3-net) | `xarxa` | Xarxa-derived core network stack |
+| [`hazard3-net-driver`](https://crates.io/crates/hazard3-net-driver) | `xarxa_driver` | Network driver interface |
+| [`hazard3-net-driver-channel`](https://crates.io/crates/hazard3-net-driver-channel) | `embassy_net_driver_channel` | Channel-based network drivers |
+| [`hazard3-executor`](https://crates.io/crates/hazard3-executor) | `embassy_executor` | Async task executor for RISC-V |
+| [`hazard3-executor-macros`](https://crates.io/crates/hazard3-executor-macros) | `embassy_executor_macros` | Procedural macros for `hazard3-executor` |
+| [`hazard3-executor-timer-queue`](https://crates.io/crates/hazard3-executor-timer-queue) | `embassy_executor_timer_queue` | Timer queue backend for executor |
+| [`hazard3-time`](https://crates.io/crates/hazard3-time) | `embassy_time` | Async timers, delays, and duration types |
+| [`hazard3-time-driver`](https://crates.io/crates/hazard3-time-driver) | `embassy_time_driver` | Hardware time driver traits |
+| [`hazard3-time-queue-utils`](https://crates.io/crates/hazard3-time-queue-utils) | `embassy_time_queue_utils` | Timer queue utilities |
+| [`hazard3-sync`](https://crates.io/crates/hazard3-sync) | `embassy_sync` | Async synchronization primitives (channels, mutexes, signals) |
+| [`hazard3-embedded-hal`](https://crates.io/crates/hazard3-embedded-hal) | `embassy_embedded_hal` | `embedded-hal` and `embedded-hal-async` adapters |
+| [`hazard3-usb-driver`](https://crates.io/crates/hazard3-usb-driver) | `embassy_usb_driver` | USB device driver traits |
+| [`hazard3-hal-internal`](https://crates.io/crates/hazard3-hal-internal) | `embassy_hal_internal` | Shared HAL internal utilities |
+| [`hazard3-unitrait`](https://crates.io/crates/hazard3-unitrait) | `unitrait` | Global implementation traits |
+| [`hazard3-unitrait-macros`](https://crates.io/crates/hazard3-unitrait-macros) | `unitrait_macros` | Procedural macros for `hazard3-unitrait` |
+### Standalone Drivers, Sensors & Protocols
+
+| Crate | Role |
+| :--- | :--- |
+| [`Hazard3-bmp280`](https://crates.io/crates/Hazard3-bmp280) | Async `no_std` driver for the Bosch BMP280 temperature & pressure sensor |
+| [`hazard3-am2302`](https://crates.io/crates/hazard3-am2302) | Async `no_std` driver for the AM2302 / DHT22 temperature & humidity sensor |
+| [`hazard3-gl5528`](https://crates.io/crates/hazard3-gl5528) | Driver for GL5528 photoresistor / ambient-light sensing |
+| [`hazard3-gy-bmi160`](https://crates.io/crates/hazard3-gy-bmi160) | Driver for the GY-BMI160 inertial measurement module |
+| [`hazard3-ttp223b`](https://crates.io/crates/hazard3-ttp223b) | GPIO driver for the TTP223B capacitive touch sensor |
+| [`hazard3-hall-analog`](https://crates.io/crates/hazard3-hall-analog) | Analog Hall-effect sensor support for magnetic-field sensing |
+| [`hazard3-mqtt-lite`](https://crates.io/crates/hazard3-mqtt-lite) | Lightweight `no_std` async MQTT client built on `embedded-io-async` |
+## Embedded Mathematics
+
+Embedded targets do not all have a hardware floating-point unit (FPU). This ecosystem therefore offers both floating-point and fixed-point numerical building blocks. Select the representation based on the MCU, required range, precision, and execution-time constraints.
+
+| Crate | Numeric approach | Role |
+|---|---|---|
+| [`embedded-maths`](https://crates.io/crates/embedded-maths) | Floating point (`f32`) | General mathematical primitives for embedded applications |
+| [`embedded-maths-fixed`](https://crates.io/crates/embedded-maths-fixed) | Fixed point | Mathematical operations for resource-constrained MCUs where floating-point emulation is undesirable |
+| [`embedded-trig-fixed`](https://crates.io/crates/embedded-trig-fixed) | Fixed point | Trigonometric operations without requiring a hardware FPU |
+
+**Which one should I use?** For an MCU without an FPU, start with `embedded-maths-fixed`; add `embedded-trig-fixed` when your application needs trigonometry. Use `embedded-maths` when floating-point is supported and appropriate for your performance and precision requirements.
+
+Fixed-point arithmetic requires deliberate scaling and range design. Check each crate's documentation for its numeric format, overflow behavior, rounding, supported operations, and conversion costs. Fixed-point is not a universal drop-in replacement for `f32`.
+
+## Watchdog & Cycle Measurement
+
+| Crate | Role |
+|---|---|
+| [`hazard3-watchdog`](https://crates.io/crates/hazard3-watchdog) | RP2350 Hazard3 watchdog support and task-supervision utilities |
+| [`hazard3-mcycle`](https://crates.io/crates/hazard3-mcycle) | Access to the RISC-V machine-cycle counter for measuring core execution cycles |
+
+`hazard3-watchdog` is intended for detecting stalled firmware tasks and improving fault diagnosis. Review its documentation for the watchdog setup, task registration, supervision model, and reset diagnostics before integrating it into a product.
+
+`hazard3-mcycle` exposes the Hazard3 RISC-V cycle counter for low-level timing and profiling. Cycle counts are core-cycle measurements, not wall-clock time; convert them using the actual configured core frequency. Check the crate documentation for counter enablement, multicore behavior, and measurement constraints.
+
+### Display Stack (SSD1306)
+
+A layered stack for SSD1306 OLED displays on Hazard3: start with the driver, then add graphics and physics on top as needed.
+
+| Crate | Layer | Role |
+| :--- | :--- | :--- |
+| [`hazard3-ssd1306`](https://crates.io/crates/hazard3-ssd1306) | Driver | Async `no_std` SSD1306 OLED driver for Hazard3 |
+| [`hazard3-ssd1306-graphics`](https://crates.io/crates/hazard3-ssd1306-graphics) | Graphics | Drawing primitives and rendering helpers on top of `hazard3-ssd1306` |
+| [`hazard3-ssd1306-physics`](https://crates.io/crates/hazard3-ssd1306-physics) | Physics | Lightweight physics / animation layer for SSD1306 displays |
+| [`hazard3-ssd1306-3d`](https://crates.io/crates/hazard3-ssd1306-3d) | 3D | 3D rendering for SSD1306 displays |
+```
+
+hazard3-ssd1306-3d  ┐
+
+hazard3-ssd1306-physics  ┴→  hazard3-ssd1306-graphics  →  hazard3-ssd1306  →  hazard3-rp (I2C / SPI)
+
+```
+
+> Pick only the layers you need: the driver alone is enough to push a framebuffer, the others are optional.
+
+### Display Stack (ST7789V)
+
+A layered stack for ST7789V color TFT/LCD displays on Hazard3: start with the driver, then add sprites and plotting as needed.
+
+| Crate | Layer | Role |
+| :--- | :--- | :--- |
+| [`hazard3-st7789v`](https://crates.io/crates/hazard3-st7789v) | Driver | Async `no_std` ST7789V TFT/LCD driver for Hazard3 |
+| [`hazard3-st7789v-sprite`](https://crates.io/crates/hazard3-st7789v-sprite) | Sprites | Sprite rendering for ST7789V displays |
+| [`hazard3-st7789v-plot`](https://crates.io/crates/hazard3-st7789v-plot) | Plotting | Real-time plotting / graphing for ST7789V displays |
+```
+
+hazard3-st7789v-sprite  ┐
+
+hazard3-st7789v-plot    ┴→  hazard3-st7789v  →  hazard3-rp (SPI)
+
+```
+
+> Pick only the layers you need: the driver alone is enough to push pixels, the others are optional.
+
+## DMA Utility
+
+| Crate | Role |
+|---|---|
+| [`dma-cancel-guard`](https://crates.io/crates/dma-cancel-guard) | Utility for making DMA operation cancellation safer; consult its documentation for the exact driver/HAL integration contract |
+
+A cancellation guard does not replace correct hardware shutdown. The DMA channel and peripheral must still be left in a valid state according to the HAL and device requirements.
+
+### Networking Utilities
+
+| Crate | Target | Role |
+|---|---|---|
+| [`esp-net-easy`](https://crates.io/crates/esp-net-easy) | Supported Espressif ESP32 chips | Simplifies asynchronous Wi-Fi station setup and network-stack startup; this is a companion crate for ESP32 projects, not an RP2350 Hazard3 HAL component |
+
+`esp-net-easy` belongs to the wider set of companion tools around the project. Its target-specific dependencies and chip features are separate from the RP2350 Hazard3 runtime.
+
+### Tooling & Linker
+
+| Crate | Role |
+| :--- | :--- |
+| [`rp2350-riscv-linker`](https://crates.io/crates/rp2350-riscv-linker) | Custom linker scripts, `IMAGE_DEF` blocks, and memory layout for RP2350 RISC-V |
+---
+
+## Quick Start
 
 ### 1. Install the target
 
@@ -75,174 +220,35 @@ rustup target add riscv32imac-unknown-none-elf
 
 ### 2. Add the core dependencies
 
-The package names below follow the ecosystem's Cargo aliases. Confirm feature names and compatible versions on each crate's crates.io page.
+Use the published Hazard3 package names and keep the core runtime crates on compatible release lines:
 
 ```toml
 [dependencies]
-embassy-rp = {
-    package = "hazard3-rp",
-    version = "0.2",
-    features = ["rp235xa", "time-driver", "critical-section-impl", "imagedef-none"]
-}
-
-embassy-time = { package = "hazard3-time", version = "0.1" }
-embassy-executor = {
-    package = "hazard3-executor",
-    version = "0.1",
-    features = ["platform-riscv32", "executor-thread"]
-}
-embassy-sync = { package = "hazard3-sync", version = "0.1" }
-
-rp2350-riscv-linker = "0.2"
+hazard3-rp = { version = "0.4", features = ["rp235xa", "time-driver", "critical-section-impl", "imagedef-none"] }
+hazard3-time = "0.3"
+hazard3-executor = { version = "0.3", features = ["platform-riscv32", "executor-thread"] }
+hazard3-sync = "0.3"
+rp2350-riscv-linker = "1.0.0"
 ```
 
-> **Versioning tip:** the versions above reflect the example dependency set in this project README. Before copying them into a new firmware project, check the current published versions and feature names on crates.io. Keep the core `hazard3-*` runtime crates on a mutually compatible release set.
+Add optional sensor, display, networking, and utility crates only when your application needs them. Use the current versions and feature flags shown on each [crates.io package page](https://crates.io/search?q=hazard3).
 
-### 3. Build
+### 3. Build for RP2350 Hazard3
 
 ```sh
 cargo build --release --target riscv32imac-unknown-none-elf
 ```
 
-For board-specific linker, memory, and runner configuration, follow the instructions provided by `hazard3-rp` and `rp2350-riscv-linker`.
+See the [`hazard3-rp` README](https://github.com/jorgeandrecastro/Hazard3/tree/main/hazard3-rp) for board setup, features, linker configuration, and complete examples.
 
-## Core runtime and HAL
+---
 
-These crates provide the foundation for an async RP2350 Hazard3 application.
+## Migration from Legacy `*-riscv` Packages
 
-| Crate | Library name / alias | What it provides |
-|---|---|---|
-| [`hazard3-rp`](https://crates.io/crates/hazard3-rp) | `embassy_rp` | RP2350 async HAL for Hazard3 RISC-V |
-| [`hazard3-rp-pac`](https://crates.io/crates/hazard3-rp-pac) | `rp_pac` | RP2350 peripheral access crate |
-| [`hazard3-executor`](https://crates.io/crates/hazard3-executor) | `embassy_executor` | Async task executor |
-| [`hazard3-executor-macros`](https://crates.io/crates/hazard3-executor-macros) | `embassy_executor_macros` | Executor procedural macros |
-| [`hazard3-executor-timer-queue`](https://crates.io/crates/hazard3-executor-timer-queue) | `embassy_executor_timer_queue` | Executor timer queue backend |
-| [`hazard3-time`](https://crates.io/crates/hazard3-time) | `embassy_time` | Timers, delays, and duration types |
-| [`hazard3-time-driver`](https://crates.io/crates/hazard3-time-driver) | `embassy_time_driver` | Time-driver traits |
-| [`hazard3-time-queue-utils`](https://crates.io/crates/hazard3-time-queue-utils) | `embassy_time_queue_utils` | Timer queue utilities |
-| [`hazard3-sync`](https://crates.io/crates/hazard3-sync) | `embassy_sync` | Channels, mutexes, signals, and synchronization |
-| [`hazard3-embedded-hal`](https://crates.io/crates/hazard3-embedded-hal) | `embassy_embedded_hal` | Embedded-HAL adapters |
-| [`hazard3-usb-driver`](https://crates.io/crates/hazard3-usb-driver) | `embassy_usb_driver` | USB device-driver traits |
-| [`hazard3-hal-internal`](https://crates.io/crates/hazard3-hal-internal) | `embassy_hal_internal` | Shared HAL internals |
-| [`hazard3-unitrait`](https://crates.io/crates/hazard3-unitrait) | `unitrait` | Shared implementation traits |
-| [`hazard3-unitrait-macros`](https://crates.io/crates/hazard3-unitrait-macros) | `unitrait_macros` | Procedural macros for `unitrait` |
+All legacy `*-riscv` packages have been yanked from crates.io and superseded by `hazard3-*`. Keep your dependency keys unchanged and point `package = "..."` to the new crate names:
 
-## Networking
-
-### CYW43: Wi-Fi, BLE and ESP-NOW
-
-| Crate | What it provides |
-|---|---|
-| [`hazard3-cyw43`](https://crates.io/crates/hazard3-cyw43) | CYW43 wireless driver, including the native ESP-NOW work described below |
-| [`hazard3-cyw43-pio`](https://crates.io/crates/hazard3-cyw43-pio) | RP2350 PIO transport for the CYW43 |
-| [`hazard3-net-async`](https://crates.io/crates/hazard3-net-async) | Async TCP/UDP/DNS networking stack |
-| [`hazard3-net`](https://crates.io/crates/hazard3-net) | Xarxa-derived network stack |
-| [`hazard3-net-driver`](https://crates.io/crates/hazard3-net-driver) | Network-driver interface |
-| [`hazard3-net-driver-channel`](https://crates.io/crates/hazard3-net-driver-channel) | Channel-based network driver implementation |
-
-### Native ESP-NOW on Pico 2 W
-
-The `hazard3-cyw43` and `hazard3-cyw43-pio` crates provide the basis for native ESP-NOW communication on the **Raspberry Pi Pico 2 W** (RP2350 Hazard3 + CYW43439).
-
-This is useful when devices need direct peer-to-peer wireless messaging without depending on a conventional Wi-Fi network connection.
-
-**Hardware validation reported by this project:**
-
-- Bidirectional PING/PONG communication with an ESP32-C3 Mini.
-- 1,000 exchanges.
-- 0 TX errors, 0 invalid/unexpected PONGs, and 0 timeouts.
-- Average round-trip time: **13.732 ms**.
-
-These figures describe the reported test setup; they are not a guarantee of latency or delivery under different radio conditions.
-
-### ESP networking helper
-
-[`esp-net-easy`](https://crates.io/crates/esp-net-easy) is listed as an optional networking helper for ESP-based projects. Consult its crate documentation for its supported chips, API, and compatibility requirements. It is not presented as a replacement for the RP2350 Hazard3 CYW43 stack.
-
-## Sensors and input
-
-Standalone drivers let applications add hardware support without pulling in unrelated display or networking components.
-
-| Crate | Device / purpose |
-|---|---|
-| [`hazard3-bmp280`](https://crates.io/crates/hazard3-bmp280) | Bosch BMP280 temperature and pressure sensor |
-| [`hazard3-am2302`](https://crates.io/crates/hazard3-am2302) | AM2302 / DHT22 temperature and humidity sensor |
-| [`hazard3-gl5528`](https://crates.io/crates/hazard3-gl5528) | GL5528 photoresistor (LDR) |
-| [`hazard3-gy-bmi160`](https://crates.io/crates/hazard3-gy-bmi160) | GY-BMI160 inertial measurement module |
-| [`hazard3-ttp223b`](https://crates.io/crates/hazard3-ttp223b) | TTP223B capacitive touch sensor |
-| [`hazard3-hall-analog`](https://crates.io/crates/hazard3-hall-analog) | Hall-effect sensor / analog sensing crate |
-| [`hazard3-mqtt-lite`](https://crates.io/crates/hazard3-mqtt-lite) | Lightweight MQTT client for embedded applications |
-
-For wiring, bus requirements, supported sensor variants, and feature flags, use each crate's own documentation. The table identifies the intended component; it does not imply that every driver has been validated on every board.
-
-## Displays
-
-Choose a display driver first. Add optional rendering layers only if your application needs them.
-
-### SSD1306 OLED
-
-| Crate | Layer | What it provides |
-|---|---|---|
-| [`hazard3-ssd1306`](https://crates.io/crates/hazard3-ssd1306) | Driver | SSD1306 OLED display driver |
-| [`hazard3-ssd1306-graphics`](https://crates.io/crates/hazard3-ssd1306-graphics) | Graphics | Drawing and rendering helpers |
-| [`hazard3-ssd1306-physics`](https://crates.io/crates/hazard3-ssd1306-physics) | Physics | Lightweight physics / animation layer |
-| [`hazard3-ssd1306-3d`](https://crates.io/crates/hazard3-ssd1306-3d) | 3D | 3D rendering helpers |
-
-```text
-ssd1306-3d ───────┐
-                  ├──> ssd1306-graphics ──> ssd1306 driver ──> RP2350 I2C/SPI
-ssd1306-physics ──┘
-```
-
-### ST7789V color TFT
-
-| Crate | Layer | What it provides |
-|---|---|---|
-| [`hazard3-st7789v`](https://crates.io/crates/hazard3-st7789v) | Driver | ST7789V color TFT/LCD driver |
-| [`hazard3-st7789v-sprite`](https://crates.io/crates/hazard3-st7789v-sprite) | Sprites | Sprite rendering and framebuffer-based animation |
-| [`hazard3-st7789v-plot`](https://crates.io/crates/hazard3-st7789v-plot) | Plotting | Cartesian plots and graphing helpers |
-
-```text
-st7789v-sprite ──┐
-                 ├──> st7789v driver ──> RP2350 SPI
-st7789v-plot ────┘
-```
-
-The rendering crates are optional. Start with the driver if you only need to initialize the display and draw pixels.
-
-## Utilities
-
-| Crate | What it provides |
-|---|---|
-| [`embedded-maths`](https://crates.io/crates/embedded-maths) | Mathematical building blocks for embedded applications |
-| [`dma-cancel-guard`](https://crates.io/crates/dma-cancel-guard) | Guard utility for handling DMA operation cancellation safely; see crate documentation for its exact guarantees and integration model |
-
-## Tooling and linker
-
-| Crate | What it provides |
-|---|---|
-| [`rp2350-riscv-linker`](https://crates.io/crates/rp2350-riscv-linker) | Linker support for RP2350 Hazard3 RISC-V firmware |
-| [`rp2350-linker`](https://crates.io/crates/rp2350-linker) | Separate RP2350 linker package; check its target architecture and intended use before selecting it |
-
-**Important:** use the RISC-V linker package documented for your Hazard3 target. Do not assume that two packages with similar names target the same architecture or are interchangeable.
-
-## Compatibility guidance
-
-A few practical rules help avoid dependency and integration problems:
-
-1. **Keep the core runtime set aligned.** The HAL, executor, time, sync, and networking crates should use compatible versions.
-2. **Do not add every crate by default.** Add only the drivers and utilities your firmware actually uses.
-3. **Check target support.** A crate published in the wider ecosystem is not automatically compatible with `riscv32imac-unknown-none-elf`.
-4. **Check `no_std` and async support.** Verify the crate's features and trait requirements before integrating it into a bare-metal application.
-5. **Treat helper crates as optional.** `esp-net-easy`, `dma-cancel-guard`, and `embedded-maths` are separate utilities, not mandatory dependencies of the Hazard3 runtime.
-6. **Use each crate's own docs.** The crates.io page and docs.rs documentation are the source of truth for current versions, features, and examples.
-
-## Migration from legacy `*-riscv` packages
-
-The following package names are the legacy names listed by this project. Replace the package name in your dependency declaration while keeping your Rust import alias where appropriate.
-
-| Legacy package | Current package |
-|---|---|
+| Former Package (Yanked) | Current Hazard3 Package |
+| :--- | :--- |
 | `embassy-rp-riscv` | `hazard3-rp` |
 | `rp-pac-riscv` | `hazard3-rp-pac` |
 | `embassy-net-riscv` | `hazard3-net-async` |
@@ -263,41 +269,36 @@ The following package names are the legacy names listed by this project. Replace
 | `embassy-hal-internal-riscv` | `hazard3-hal-internal` |
 | `unitrait-riscv` | `hazard3-unitrait` |
 | `unitrait-macros-riscv` | `hazard3-unitrait-macros` |
+---
 
-## Hardware validation and benchmarks
+## Hardware Validation & Benchmarks
 
-The project reports the following validation results:
+- **RP2350 core (`hazard3-rp`):** Validated via `cargo check` for `rp235xa` and `rp235xb` on `riscv32imac-unknown-none-elf` (including `RUSTFLAGS="-D unexpected-cfgs"`), multicore via RISC-V `SIO_IRQ_FIFO`, and real hardware execution on Raspberry Pi Pico 2 / Pico 2 W.
 
-- **RP2350 core (`hazard3-rp`):** `cargo check` for `rp235xa` and `rp235xb` on `riscv32imac-unknown-none-elf`, including `RUSTFLAGS="-D unexpected-cfgs"`, multicore work using RISC-V `SIO_IRQ_FIFO`, and execution on Raspberry Pi Pico 2 / Pico 2 W hardware.
-- **Wireless (`hazard3-cyw43` / `hazard3-cyw43-pio`):** bidirectional ESP-NOW PING/PONG against an ESP32-C3 Mini, plus CYW43 LED control and OLED integration.
-- **ESP-NOW benchmark:** 1,000 exchanges, 0 TX errors, 0 invalid/unexpected PONGs, 0 timeouts, and 13.732 ms average RTT.
-- **Other crates:** sensor, display, math, and utility packages are listed as independent ecosystem components. Their individual hardware-validation status should be checked in their respective repositories and crate documentation.
+- **Wireless & ESP-NOW (`hazard3-cyw43` / `hazard3-cyw43-pio`):** Validated on Raspberry Pi Pico 2 W hardware with bidirectional ESP-NOW PING/PONG against an ESP32-C3 Mini (1,000 exchanges, 0 errors, 13.732 ms average RTT), CYW43 LED control, and OLED display integration.
+
+- **Sensors & MQTT (`Hazard3-bmp280`, `hazard3-am2302`, `hazard3-mqtt-lite`):** Built as standalone `no_std` async crates using `embedded-hal-async` and `embedded-io-async` traits.
+
+- **Display stack (`hazard3-ssd1306`, `-graphics`, `-physics`, `-3d`):** Standalone `no_std` async crates for SSD1306 OLED displays, used together with the CYW43 / ESP-NOW demos.
+
+- **Display stack (`hazard3-st7789v`, `-sprite`, `-plot`):** Standalone `no_std` async crates for ST7789V color displays.
+
+---
 
 ## Contributing
 
-Issues, reproducible bug reports, documentation improvements, and hardware test results are welcome.
+Bug reports, hardware test feedback, and issues, especially around Hazard3 interrupt handling, peripherals, new sensor drivers, or display features, are welcome on the GitHub issue tracker. Pull requests reintroducing Arm or RP2040 support are out of scope.
 
-Useful contributions include:
+---
 
-- Testing on additional RP2350 boards and peripherals.
-- Reporting target, feature, and dependency compatibility.
-- Improving examples and onboarding documentation.
-- Adding standalone drivers and small, reusable embedded utilities.
+## License & Acknowledgements
 
-The Hazard3-specific core is intentionally RISC-V-focused. Changes that reintroduce unrelated Arm or RP2040 support into that core are outside its scope.
+- **Core Embassy-derived crates:** Dual-licensed under Apache License, Version 2.0 (`LICENSE-APACHE`) or MIT License (`LICENSE-MIT`) at your option.
 
-## License
+- **Networking crates (`hazard3-net`, `hazard3-net-driver`):** 0-Clause BSD License.
 
-The ecosystem contains crates with different upstream origins and license terms. Check the license metadata and notices of each individual crate before redistributing it.
+- **PAC (`hazard3-rp-pac`):** BSD-3-Clause License.
 
-The project README previously identified these license families:
+- **SSD1306 crates:** the upstream [`ssd1306`](https://crates.io/crates/ssd1306) driver is dual-licensed MIT / Apache-2.0; keep its notices if the Hazard3 variant is derived from it.
 
-- Core Embassy-derived crates: MIT OR Apache-2.0.
-- `hazard3-net` and `hazard3-net-driver`: 0-Clause BSD.
-- `hazard3-rp-pac`: BSD-3-Clause.
-
-Preserve the original license and copyright notices of every upstream-derived component. This project is independent and is not affiliated with or endorsed by the Embassy, Xarxa, or Raspberry Pi teams.
-
-## Acknowledgements
-
-Thanks to the Rust embedded community, the maintainers of the upstream projects this ecosystem builds upon, and everyone who tests hardware, reports issues, and shares improvements.
+`hazard3-async` is an independent project derived from Embassy and Xarxa. All original copyright notices and author credits are preserved. This project is not affiliated with or endorsed by the Embassy, Xarxa, or Raspberry Pi teams.
